@@ -82,15 +82,30 @@ function StudioEnvironment() {
 
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
-    const environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const room = new RoomEnvironment();
+    const environment = pmrem.fromScene(room, 0.04).texture;
+    disposeResources(room);
+    pmrem.dispose();
     scene.environment = environment;
     scene.environmentIntensity = 0.62;
     return () => {
       scene.environment = null;
       environment.dispose();
-      pmrem.dispose();
     };
   }, [gl, scene]);
 
   return null;
+}
+
+function disposeResources(root: THREE.Object3D) {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    geometries.add(object.geometry);
+    const list = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of list) materials.add(material);
+  });
+  for (const geometry of geometries) geometry.dispose();
+  for (const material of materials) material.dispose();
 }
