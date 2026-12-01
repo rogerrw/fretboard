@@ -1,22 +1,32 @@
-import { FRETBOARD_BOTTOM_Z } from './dimensions';
-import { Body } from './Body';
-import { Hardware } from './Hardware';
-import { Headstock } from './Headstock';
-import { Neck } from './Neck';
-import { Pickguard } from './Pickguard';
-import { Strings } from './Strings';
+import { useGLTF } from '@react-three/drei';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
+import { Mesh, type Object3D } from 'three';
+import { fretMapFromPoints } from './fret-map';
+import { useSetFretMap } from './FretMapContext';
+import { steelPoints } from './steel-points';
+
+const MODEL_URL = '/models/stratocaster.glb';
+const HIDDEN_NAME = /logo|fender/i;
 
 export function Stratocaster() {
-  return (
-    <group>
-      <Body />
-      <group position={[0, 0, FRETBOARD_BOTTOM_Z]}>
-        <Neck />
-      </group>
-      <Headstock />
-      <Pickguard />
-      <Hardware />
-      <Strings />
-    </group>
-  );
+  const { scene } = useGLTF(MODEL_URL);
+  const setFretMap = useSetFretMap();
+  const fretMap = useMemo(() => fretMapFromPoints(steelPoints(scene)), [scene]);
+
+  useLayoutEffect(() => scene.traverse(hideBranded), [scene]);
+
+  useEffect(() => {
+    setFretMap(fretMap);
+    return () => setFretMap(null);
+  }, [fretMap, setFretMap]);
+
+  return <primitive object={scene} />;
+}
+
+function hideBranded(object: Object3D) {
+  if (!(object instanceof Mesh)) return;
+  const materials = Array.isArray(object.material) ? object.material : [object.material];
+  if (HIDDEN_NAME.test(object.name) || materials.some((material) => HIDDEN_NAME.test(material.name))) {
+    object.visible = false;
+  }
 }

@@ -1,46 +1,78 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { FretMapProvider } from '../instruments/stratocaster/FretMapContext';
 import { Stratocaster } from '../instruments/stratocaster/Stratocaster';
 
-const TARGET: [number, number, number] = [0, 10, 0];
+const VIEW_DIRECTION = new THREE.Vector3(0.45, 0.1, 0.9).normalize();
+const MIN_DISTANCE_RATIO = 0.85;
+const MAX_DISTANCE_RATIO = 1.3;
+
+type Fit = { target: THREE.Vector3; distance: number };
 
 export function Stage() {
   return (
-    <div className="stage">
-      <Canvas
-        dpr={[1, 2]}
-        camera={{ position: [26, 16, 52], fov: 42, near: 0.1, far: 280 }}
-        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
-        onCreated={({ camera }) => camera.lookAt(...TARGET)}
-      >
-        <color attach="background" args={['#000000']} />
-        <StudioEnvironment />
-        <hemisphereLight args={['#f4f7ff', '#000000', 0.18]} />
-        <directionalLight position={[22, 28, 26]} intensity={3.1} color="#fff6ec" />
-        <directionalLight position={[-26, 14, 18]} intensity={0.85} color="#d7e4ff" />
-        <directionalLight position={[-6, 20, -28]} intensity={1.7} color="#ffffff" />
-        <directionalLight position={[0, -12, 20]} intensity={0.35} color="#ffd8b0" />
+    <FretMapProvider>
+      <div className="stage">
+        <Canvas
+          frameloop="demand"
+          dpr={[1, 2]}
+          camera={{ fov: 42, near: 0.01, far: 20 }}
+          gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
+        >
+          <color attach="background" args={['#000000']} />
+          <StudioEnvironment />
+          <hemisphereLight args={['#f4f7ff', '#000000', 0.18]} />
+          <directionalLight position={[0.55, 0.7, 0.65]} intensity={3.1} color="#fff6ec" />
+          <directionalLight position={[-0.65, 0.35, 0.45]} intensity={0.85} color="#d7e4ff" />
+          <directionalLight position={[-0.15, 0.5, -0.7]} intensity={1.7} color="#ffffff" />
+          <directionalLight position={[0, -0.3, 0.5]} intensity={0.35} color="#ffd8b0" />
+          <FramedGuitar />
+        </Canvas>
+      </div>
+    </FretMapProvider>
+  );
+}
+
+function FramedGuitar() {
+  const guitar = useRef<THREE.Group>(null!);
+  const camera = useThree((state) => state.camera as THREE.PerspectiveCamera);
+  const [fit, setFit] = useState<Fit | null>(null);
+
+  useLayoutEffect(() => {
+    const bounds = new THREE.Box3().setFromObject(guitar.current).getBoundingSphere(new THREE.Sphere());
+    const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+    const limitingHalfFov = Math.min(halfFov, Math.atan(Math.tan(halfFov) * camera.aspect));
+    const distance = bounds.radius / Math.sin(limitingHalfFov);
+    camera.position.copy(bounds.center).addScaledVector(VIEW_DIRECTION, distance);
+    setFit({ target: bounds.center, distance });
+  }, [camera]);
+
+  return (
+    <>
+      <group ref={guitar}>
         <Stratocaster />
+      </group>
+      {fit && (
         <OrbitControls
-          target={TARGET}
+          target={fit.target}
           enablePan={false}
           enableDamping
           dampingFactor={0.08}
           rotateSpeed={0.85}
           zoomSpeed={0.75}
-          minDistance={16}
-          maxDistance={120}
+          minDistance={fit.distance * MIN_DISTANCE_RATIO}
+          maxDistance={fit.distance * MAX_DISTANCE_RATIO}
           mouseButtons={{
             LEFT: THREE.MOUSE.ROTATE,
             MIDDLE: THREE.MOUSE.DOLLY,
             RIGHT: THREE.MOUSE.ROTATE,
           }}
         />
-      </Canvas>
-    </div>
+      )}
+    </>
   );
 }
 
