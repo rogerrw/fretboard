@@ -2,7 +2,7 @@
 
 A front-end viewer for fretted instruments. The first instrument is a Stratocaster-style electric guitar, drawn with Three.js.
 
-Drag to orbit the guitar, back included. Scroll to zoom within a short range around the fitted view. The page is a static client app with no backend.
+The page opens on the fretboard, horizontal along the strings, with the high E on top and the low E on the bottom. Drag to orbit, back included. Scroll to zoom within a short range around that view. The page is a static client app with no backend.
 
 ## Stack
 
@@ -31,4 +31,4 @@ The viewer renders the file as authored. The 512 px sunburst map stays on the `G
 
 `Stratocaster.tsx` computes the map once the model loads and publishes it through `useFretMap()` in `FretMapContext.tsx`. The value is `null` until the model loads. Later note marks should read that map instead of measuring the mesh again.
 
-`src/scene/Stage.tsx` is the black studio. It holds the lights, the environment reflections, the orbit controls, and a camera fitted to the guitar's bounds.
+`src/scene/Stage.tsx` is the black studio. It holds the lights, the environment reflections, the orbit controls, and the opening camera. That camera looks straight at the fretboard and uses the high E direction as up.

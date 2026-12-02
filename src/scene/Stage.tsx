@@ -1,12 +1,14 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { FretMapProvider } from '../instruments/stratocaster/FretMapContext';
+import type { FretMap } from '../instruments/stratocaster/fret-map';
 import { Stratocaster } from '../instruments/stratocaster/Stratocaster';
 
-const VIEW_DIRECTION = new THREE.Vector3(0.45, 0.1, 0.9).normalize();
+const HIGH_E_UP = new THREE.Vector3(1, 0, 0);
+const BOARD_MARGIN = 1.12;
 const MIN_DISTANCE_RATIO = 0.85;
 const MAX_DISTANCE_RATIO = 1.3;
 
@@ -19,7 +21,11 @@ export function Stage() {
         <Canvas
           frameloop="demand"
           dpr={[1, 2]}
-          camera={{ fov: 42, near: 0.01, far: 20 }}
+          camera={{ position: [0, 0.57, 0.5], fov: 42, near: 0.01, far: 20 }}
+          onCreated={({ camera }) => {
+            camera.up.copy(HIGH_E_UP);
+            camera.lookAt(0, 0.57, 0.036);
+          }}
           gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
         >
           <color attach="background" args={['#000000']} />
@@ -37,24 +43,18 @@ export function Stage() {
 }
 
 function FramedGuitar() {
-  const guitar = useRef<THREE.Group>(null!);
   const camera = useThree((state) => state.camera as THREE.PerspectiveCamera);
+  const [fretMap, setFretMap] = useState<FretMap | null>(null);
   const [fit, setFit] = useState<Fit | null>(null);
 
   useLayoutEffect(() => {
-    const bounds = new THREE.Box3().setFromObject(guitar.current).getBoundingSphere(new THREE.Sphere());
-    const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
-    const limitingHalfFov = Math.min(halfFov, Math.atan(Math.tan(halfFov) * camera.aspect));
-    const distance = bounds.radius / Math.sin(limitingHalfFov);
-    camera.position.copy(bounds.center).addScaledVector(VIEW_DIRECTION, distance);
-    setFit({ target: bounds.center, distance });
-  }, [camera]);
+    if (fretMap === null) return;
+    setFit(placeFretboardCamera(camera, fretMap));
+  }, [camera, fretMap]);
 
   return (
     <>
-      <group ref={guitar}>
-        <Stratocaster />
-      </group>
+      <Stratocaster onFretMap={setFretMap} />
       {fit && (
         <OrbitControls
           target={fit.target}
@@ -74,6 +74,22 @@ function FramedGuitar() {
       )}
     </>
   );
+}
+
+function placeFretboardCamera(camera: THREE.PerspectiveCamera, map: FretMap): Fit {
+  const nut = map.frets[0].center;
+  const last = map.frets[map.fretCount].center;
+  const target = new THREE.Vector3((nut[0] + last[0]) / 2, (nut[1] + last[1]) / 2, Math.max(nut[2], last[2]));
+  const length = Math.abs(nut[1] - last[1]) * BOARD_MARGIN;
+  const width = Math.max(...map.frets.map((fret) => fret.width)) * BOARD_MARGIN;
+  const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
+  const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
+  const distance = Math.max(length / 2 / Math.tan(horizontal), width / 2 / Math.tan(vertical));
+  camera.up.copy(HIGH_E_UP);
+  camera.position.set(target.x, target.y, target.z + distance);
+  camera.lookAt(target);
+  camera.updateProjectionMatrix();
+  return { target, distance };
 }
 
 function StudioEnvironment() {
